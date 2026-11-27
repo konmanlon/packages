@@ -1,0 +1,44 @@
+/etc/init.d/miniupnpd enabled || exit 0
+
+case "$ACTION" in
+	ifup) ;;
+	ifupdate)
+		[ -n "$IFUPDATE_ADDRESSES$IFUPDATE_DATA" ] || exit 0
+		;;
+	*) exit 0 ;;
+esac
+
+external_iface=$(uci -q get upnpd.config.external_iface)
+external_iface6=$(uci -q get upnpd.config.external_iface6)
+external_zone=$(uci -q get upnpd.config.external_zone)
+
+. /lib/functions/network.sh
+
+if [ -n "$external_iface" ] ; then
+	network_get_device ifname "$external_iface"
+else
+	if [ -n "$external_zone" ] ; then
+		ifname=$(fw4 -q zone "$external_zone" 2>/dev/null | head -1)
+	else
+		network_find_wan external_iface && \
+			network_get_device ifname "$external_iface"
+	fi
+fi
+if [ -n "$external_iface6" ] ; then
+	network_get_device ifname6 "$external_iface6"
+else
+	if [ -n "$external_zone" ] ; then
+		ifname6="$ifname"
+		[ -n "$external_iface" ] && ifname6=$(fw4 -q zone "$external_zone" 2>/dev/null | head -1)
+	else
+		network_find_wan6 external_iface6 && \
+			network_get_device ifname6 "$external_iface6"
+	fi
+fi
+
+if [ -z "$DEVICE" ] || { [ "$DEVICE" != "$ifname" ] && [ "$DEVICE" != "$ifname6" ]; }; then
+	[ -n "$INTERFACE" ] || exit 0
+	[ "$INTERFACE" = "$external_iface" ] || [ "$INTERFACE" = "$external_iface6" ] || exit 0
+fi
+
+/usr/share/miniupnpd/firewall4.include --force
